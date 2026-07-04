@@ -1015,6 +1015,9 @@ pub struct Config {
     /// Whether to register the experimental request_user_input tool.
     pub experimental_request_user_input_enabled: bool,
 
+    /// Configuration for the opt-in agent-requested context compaction tool.
+    pub compact_context_tool: CompactContextToolConfig,
+
     /// Configuration for the experimental code-mode tool surface.
     pub code_mode: CodeModeConfig,
 
@@ -1081,6 +1084,17 @@ pub struct Config {
 pub struct CodeModeConfig {
     pub excluded_tool_namespaces: Vec<String>,
     pub direct_only_tool_namespaces: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CompactContextToolConfig {
+    pub enabled: bool,
+}
+
+impl Default for CompactContextToolConfig {
+    fn default() -> Self {
+        Self { enabled: false }
+    }
 }
 
 pub(crate) const DEFAULT_TOKEN_BUDGET_REMINDER_MESSAGE_TEMPLATE: &str = concat!(
@@ -2461,6 +2475,20 @@ fn resolve_experimental_request_user_input_enabled(config_toml: &ConfigToml) -> 
         .is_none_or(|config| config.enabled)
 }
 
+fn resolve_compact_context_tool_config(config_toml: &ConfigToml) -> CompactContextToolConfig {
+    let Some(config) = config_toml
+        .tools
+        .as_ref()
+        .and_then(|tools| tools.compact_context.as_ref())
+    else {
+        return CompactContextToolConfig::default();
+    };
+
+    CompactContextToolConfig {
+        enabled: config.enabled,
+    }
+}
+
 fn resolve_orchestrator_feature_enabled(
     feature: Option<&codex_config::config_toml::OrchestratorFeatureToml>,
 ) -> bool {
@@ -3372,6 +3400,7 @@ impl Config {
         let web_search_config = resolve_web_search_config(&cfg);
         let experimental_request_user_input_enabled =
             resolve_experimental_request_user_input_enabled(&cfg);
+        let compact_context_tool = resolve_compact_context_tool_config(&cfg);
         let code_mode = resolve_code_mode_config(&cfg);
         let multi_agent_v2 = resolve_multi_agent_v2_config(&cfg);
         let token_budget = resolve_token_budget_config(&cfg, &features)?;
@@ -3903,6 +3932,7 @@ impl Config {
             web_search_mode: constrained_web_search_mode.value,
             web_search_config,
             experimental_request_user_input_enabled,
+            compact_context_tool,
             code_mode,
             use_experimental_unified_exec_tool,
             background_terminal_max_timeout,

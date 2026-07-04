@@ -88,7 +88,9 @@ pub(crate) enum AppCommand {
         cwds: Vec<PathBuf>,
         force_reload: bool,
     },
-    Compact,
+    Compact {
+        instruction: Option<String>,
+    },
     SetThreadName {
         name: String,
     },
@@ -243,8 +245,8 @@ impl AppCommand {
         Self::ListSkills { cwds, force_reload }
     }
 
-    pub(crate) fn compact() -> Self {
-        Self::Compact
+    pub(crate) fn compact_with_instruction(instruction: Option<String>) -> Self {
+        Self::Compact { instruction }
     }
 
     pub(crate) fn set_thread_name(name: String) -> Self {

@@ -308,7 +308,7 @@ async fn compaction_budget_exhaustion_aborts_without_error_or_retry(remote_v2: b
         .build(&server)
         .await?;
 
-    test.codex.submit(Op::Compact).await?;
+    test.codex.submit(Op::Compact { instruction: None }).await?;
     let event = wait_for_event(&test.codex, |event| match event {
         EventMsg::TurnAborted(_) => true,
         EventMsg::Error(error) => panic!("budget exhaustion emitted an error: {}", error.message),
@@ -364,7 +364,7 @@ async fn restates_the_current_remainder_after_compaction() -> Result<()> {
         .await?;
 
     test.submit_turn("first turn").await?;
-    test.codex.submit(Op::Compact).await?;
+    test.codex.submit(Op::Compact { instruction: None }).await?;
     wait_for_event(&test.codex, |event| {
         matches!(event, EventMsg::TurnComplete(_))
     })

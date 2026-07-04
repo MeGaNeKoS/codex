@@ -7,6 +7,7 @@ use crate::tools::effective_tool_mode;
 use crate::tools::handlers::ApplyPatchHandler;
 use crate::tools::handlers::CodeModeExecuteHandler;
 use crate::tools::handlers::CodeModeWaitHandler;
+use crate::tools::handlers::CompactContextHandler;
 use crate::tools::handlers::CurrentTimeHandler;
 use crate::tools::handlers::DynamicToolHandler;
 use crate::tools::handlers::ExecCommandHandler;
@@ -701,6 +702,10 @@ fn add_core_utility_tools(context: &CoreToolPlanContext<'_>, planned_tools: &mut
             },
             ToolExposure::DirectModelOnly,
         );
+    }
+
+    if turn_context.config.compact_context_tool.enabled {
+        planned_tools.add_with_exposure(CompactContextHandler, ToolExposure::DirectModelOnly);
     }
 
     if features.enabled(Feature::RequestPermissionsTool) {

@@ -258,7 +258,7 @@ async fn thread_compact_start_triggers_compaction_and_returns_empty_response() -
         responses::ev_assistant_message("m1", "MANUAL_COMPACT_SUMMARY"),
         responses::ev_completed_with_tokens("r1", /*total_tokens*/ 200),
     ]);
-    responses::mount_sse_sequence(&server, vec![sse]).await;
+    let response_mock = responses::mount_sse_sequence(&server, vec![sse]).await;
 
     let codex_home = TempDir::new()?;
     write_mock_responses_config_toml(
@@ -278,6 +278,7 @@ async fn thread_compact_start_triggers_compaction_and_returns_empty_response() -
     let compact_id = mcp
         .send_thread_compact_start_request(ThreadCompactStartParams {
             thread_id: thread_id.clone(),
+            instruction: Some("preserve current plan".to_string()),
         })
         .await?;
     let compact_resp: JSONRPCResponse = timeout(
@@ -301,6 +302,12 @@ async fn thread_compact_start_triggers_compaction_and_returns_empty_response() -
     assert_eq!(started.thread_id, thread_id);
     assert_eq!(completed.thread_id, thread_id);
     assert_eq!(started_id, completed_id);
+    assert!(
+        response_mock
+            .single_request()
+            .body_contains_text("preserve current plan"),
+        "compact request should include caller-provided instruction"
+    );
 
     Ok(())
 }
@@ -327,6 +334,7 @@ async fn thread_compact_start_rejects_invalid_thread_id() -> Result<()> {
     let request_id = mcp
         .send_thread_compact_start_request(ThreadCompactStartParams {
             thread_id: "not-a-thread-id".to_string(),
+            instruction: None,
         })
         .await?;
     let error: JSONRPCError = timeout(
@@ -363,6 +371,7 @@ async fn thread_compact_start_rejects_unknown_thread_id() -> Result<()> {
     let request_id = mcp
         .send_thread_compact_start_request(ThreadCompactStartParams {
             thread_id: "67e55044-10b1-426f-9247-bb680e5fe0c8".to_string(),
+            instruction: None,
         })
         .await?;
     let error: JSONRPCError = timeout(

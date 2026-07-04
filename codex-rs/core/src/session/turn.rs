@@ -349,21 +349,45 @@ pub(crate) async fn run_turn(
                     continue;
                 }
 
+                let agent_compaction_request = if needs_follow_up {
+                    sess.take_context_compaction_request().await
+                } else {
+                    None
+                };
+
                 // as long as compaction works well in getting us way below the token limit, we shouldn't worry about being in an infinite loop.
-                if turn_context
-                    .config
-                    .features
-                    .enabled(Feature::AutoCompaction)
-                    && token_limit_reached
-                    && needs_follow_up
+                if needs_follow_up
+                    && (agent_compaction_request.is_some()
+                        || (turn_context
+                            .config
+                            .features
+                            .enabled(Feature::AutoCompaction)
+                            && token_limit_reached))
                 {
+                    let compaction_reason = if agent_compaction_request.is_some() {
+                        CompactionReason::AgentRequested
+                    } else {
+                        CompactionReason::ContextLimit
+                    };
+                    let instruction = agent_compaction_request
+                        .as_ref()
+                        .and_then(|request| request.instruction.as_deref());
+                    if let Some(request) = agent_compaction_request.as_ref() {
+                        trace!(
+                            turn_id = %turn_context.sub_id,
+                            reason = ?request.reason,
+                            has_instruction = request.instruction.is_some(),
+                            "agent requested context compaction"
+                        );
+                    }
                     if let Err(err) = run_auto_compact(
                         &sess,
                         &turn_context,
                         &mut client_session,
                         InitialContextInjection::BeforeLastUserMessage,
-                        CompactionReason::ContextLimit,
+                        compaction_reason,
                         CompactionPhase::MidTurn,
+                        instruction,
                     )
                     .await
                     {
@@ -889,6 +913,7 @@ async fn run_pre_sampling_compact(
             InitialContextInjection::DoNotInject,
             CompactionReason::ContextLimit,
             CompactionPhase::PreTurn,
+            None,
         )
         .await?;
     }
@@ -933,6 +958,7 @@ async fn maybe_run_previous_model_inline_compact(
             InitialContextInjection::DoNotInject,
             CompactionReason::CompHashChanged,
             CompactionPhase::PreTurn,
+            None,
         )
         .await?;
         return Ok(());
@@ -970,6 +996,7 @@ async fn maybe_run_previous_model_inline_compact(
             InitialContextInjection::DoNotInject,
             CompactionReason::ModelDownshift,
             CompactionPhase::PreTurn,
+            None,
         )
         .await?;
     }
@@ -988,6 +1015,7 @@ async fn run_auto_compact(
     initial_context_injection: InitialContextInjection,
     reason: CompactionReason,
     phase: CompactionPhase,
+    instruction: Option<&str>,
 ) -> CodexResult<()> {
     if should_use_remote_compact_task(turn_context.provider.info()) {
         if turn_context
@@ -1007,6 +1035,7 @@ async fn run_auto_compact(
                 initial_context_injection,
                 reason,
                 phase,
+                instruction,
             )
             .await?;
             return Ok(());
@@ -1023,6 +1052,7 @@ async fn run_auto_compact(
             initial_context_injection,
             reason,
             phase,
+            instruction,
         )
         .await?;
     } else {
@@ -1037,6 +1067,7 @@ async fn run_auto_compact(
             initial_context_injection,
             reason,
             phase,
+            instruction,
         )
         .await?;
     }

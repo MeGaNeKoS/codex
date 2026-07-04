@@ -48,6 +48,7 @@ use codex_protocol::protocol::TurnAbortReason;
 use codex_protocol::protocol::WarningEvent;
 use codex_protocol::request_permissions::RequestPermissionsResponse;
 use codex_protocol::request_user_input::RequestUserInputResponse;
+use codex_protocol::user_input::UserInput;
 
 use crate::context_manager::is_user_turn_boundary;
 use codex_protocol::dynamic_tools::DynamicToolResponse;
@@ -441,10 +442,21 @@ pub async fn reload_user_config(sess: &Arc<Session>) {
     sess.reload_user_config_layer().await;
 }
 
-pub async fn compact(sess: &Arc<Session>, sub_id: String) {
+pub async fn compact(sess: &Arc<Session>, sub_id: String, instruction: Option<String>) {
     let turn_context = sess.new_default_turn_with_sub_id(sub_id).await;
+    let input = instruction
+        .map(|text| {
+            vec![TurnInput::UserInput {
+                content: vec![UserInput::Text {
+                    text,
+                    text_elements: Vec::new(),
+                }],
+                client_id: None,
+            }]
+        })
+        .unwrap_or_default();
 
-    sess.spawn_task(Arc::clone(&turn_context), Vec::new(), CompactTask)
+    sess.spawn_task(Arc::clone(&turn_context), input, CompactTask)
         .await;
 }
 
@@ -799,8 +811,8 @@ pub(super) async fn submission_loop(
                     reload_user_config(&sess).await;
                     false
                 }
-                Op::Compact => {
-                    compact(&sess, sub.id.clone()).await;
+                Op::Compact { instruction } => {
+                    compact(&sess, sub.id.clone(), instruction).await;
                     false
                 }
                 Op::ThreadRollback { num_turns } => {

@@ -53,7 +53,13 @@ impl AppEventSender {
     }
 
     pub(crate) fn compact(&self) {
-        self.send(AppEvent::CodexOp(AppCommand::compact()));
+        self.compact_with_instruction(None);
+    }
+
+    pub(crate) fn compact_with_instruction(&self, instruction: Option<String>) {
+        self.send(AppEvent::CodexOp(AppCommand::compact_with_instruction(
+            instruction,
+        )));
     }
 
     pub(crate) fn set_thread_name(&self, name: String) {

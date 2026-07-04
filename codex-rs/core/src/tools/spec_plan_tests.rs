@@ -30,6 +30,9 @@ use codex_tools::ToolSpec;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
+use crate::config::CompactContextToolConfig;
+use crate::config::CurrentTimeReminderConfig;
+use crate::session::step_context::StepContext;
 use crate::session::tests::make_session_and_context;
 use crate::session::turn_context::TurnContext;
 use crate::tools::handlers::ToolSearchHandlerCache;
@@ -466,6 +469,60 @@ async fn request_user_input_stays_direct_in_code_mode_only() {
         panic!("expected code mode exec tool");
     };
     assert!(!exec.description.contains("request_user_input"));
+}
+
+#[tokio::test]
+async fn compact_context_tool_respects_config_gate() {
+    let disabled = probe(|_| {}).await;
+    disabled.assert_visible_lacks(&["compact_context"]);
+    disabled.assert_registered_lacks(&["compact_context"]);
+
+    let enabled = probe(|turn| {
+        update_config(turn, |config| {
+            config.compact_context_tool = CompactContextToolConfig {
+                enabled: true,
+                ..CompactContextToolConfig::default()
+            };
+        });
+    })
+    .await;
+
+    enabled.assert_visible_contains(&["compact_context"]);
+    enabled.assert_registered_contains(&["compact_context"]);
+    assert_eq!(
+        enabled.exposure("compact_context"),
+        ToolExposure::DirectModelOnly
+    );
+}
+
+#[tokio::test]
+async fn compact_context_stays_direct_in_code_mode_only() {
+    let plan = probe(|turn| {
+        set_features(turn, &[Feature::CodeMode, Feature::CodeModeOnly]);
+        update_config(turn, |config| {
+            config.compact_context_tool = CompactContextToolConfig {
+                enabled: true,
+                ..CompactContextToolConfig::default()
+            };
+        });
+    })
+    .await;
+
+    plan.assert_visible_contains(&[
+        "compact_context",
+        codex_code_mode::PUBLIC_TOOL_NAME,
+        codex_code_mode::WAIT_TOOL_NAME,
+    ]);
+    plan.assert_registered_contains(&["compact_context"]);
+    assert_eq!(
+        plan.exposure("compact_context"),
+        ToolExposure::DirectModelOnly
+    );
+
+    let ToolSpec::Freeform(exec) = plan.visible_spec(codex_code_mode::PUBLIC_TOOL_NAME) else {
+        panic!("expected code mode exec tool");
+    };
+    assert!(!exec.description.contains("compact_context"));
 }
 
 #[tokio::test]

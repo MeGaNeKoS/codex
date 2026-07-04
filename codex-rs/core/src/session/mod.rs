@@ -3432,6 +3432,21 @@ impl Session {
         Some(window_number)
     }
 
+    pub(crate) async fn request_context_compaction(
+        &self,
+        request: compact::ContextCompactionRequest,
+    ) -> bool {
+        let mut state = self.state.lock().await;
+        state.request_context_compaction(request)
+    }
+
+    pub(crate) async fn take_context_compaction_request(
+        &self,
+    ) -> Option<compact::ContextCompactionRequest> {
+        let mut state = self.state.lock().await;
+        state.take_context_compaction_request()
+    }
+
     pub(crate) async fn reference_context_item(&self) -> Option<TurnContextItem> {
         let state = self.state.lock().await;
         state.reference_context_item()

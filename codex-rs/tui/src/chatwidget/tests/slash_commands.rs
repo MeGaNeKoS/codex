@@ -146,7 +146,7 @@ async fn slash_compact_eagerly_queues_follow_up_before_turn_start() {
 
     assert!(chat.bottom_pane.is_task_running());
     match rx.try_recv() {
-        Ok(AppEvent::CodexOp(Op::Compact)) => {}
+        Ok(AppEvent::CodexOp(Op::Compact { instruction: None })) => {}
         other => panic!("expected compact op to be submitted, got {other:?}"),
     }
 
@@ -164,6 +164,21 @@ async fn slash_compact_eagerly_queues_follow_up_before_turn_start() {
         "queued before compact turn start"
     );
     assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
+}
+
+#[tokio::test]
+async fn slash_compact_with_args_submits_instruction() {
+    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+
+    submit_composer_text(&mut chat, "/compact preserve current plan");
+
+    assert!(chat.bottom_pane.is_task_running());
+    match rx.try_recv() {
+        Ok(AppEvent::CodexOp(Op::Compact { instruction })) => {
+            assert_eq!(instruction.as_deref(), Some("preserve current plan"));
+        }
+        other => panic!("expected compact op with instruction to be submitted, got {other:?}"),
+    }
 }
 
 #[tokio::test]
@@ -191,8 +206,35 @@ async fn queued_slash_compact_dispatches_after_active_turn() {
     assert!(
         events
             .iter()
-            .any(|event| matches!(event, AppEvent::CodexOp(Op::Compact))),
+            .any(|event| matches!(event, AppEvent::CodexOp(Op::Compact { instruction: None }))),
         "expected queued /compact to submit compact op; events: {events:?}"
+    );
+}
+
+#[tokio::test]
+async fn queued_slash_compact_with_args_dispatches_after_active_turn() {
+    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.thread_id = Some(ThreadId::new());
+    handle_turn_started(&mut chat, "turn-1");
+
+    queue_composer_text_with_tab(&mut chat, "/compact preserve review notes");
+
+    assert_eq!(chat.input_queue.queued_user_messages.len(), 1);
+    assert_matches!(rx.try_recv(), Err(TryRecvError::Empty));
+
+    complete_turn_with_message(&mut chat, "turn-1", Some("done"));
+
+    let events = std::iter::from_fn(|| rx.try_recv().ok()).collect::<Vec<_>>();
+    assert!(
+        events.iter().any(|event| {
+            matches!(
+                event,
+                AppEvent::CodexOp(Op::Compact {
+                    instruction: Some(instruction),
+                }) if instruction == "preserve review notes"
+            )
+        }),
+        "expected queued /compact with args to submit compact op; events: {events:?}"
     );
 }
 

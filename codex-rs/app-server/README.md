@@ -670,7 +670,7 @@ Use `thread/unarchive` to move an archived rollout back into the sessions direct
 
 ### Example: Trigger thread compaction
 
-Use `thread/compact/start` to trigger manual history compaction for a thread. The request returns immediately with `{}`.
+Use `thread/compact/start` to trigger manual history compaction for a thread. The request returns immediately with `{}`. The optional `instruction` field gives guidance for the compaction summary, such as what existing context to preserve, omit, or de-emphasize.
 
 Progress is emitted as standard `turn/*` and `item/*` notifications on the same `threadId`. Clients should expect a single compaction item:
 
@@ -680,7 +680,7 @@ Progress is emitted as standard `turn/*` and `item/*` notifications on the same 
 While compaction is running, the thread is effectively in a turn so clients should surface progress UI based on the notifications.
 
 ```json
-{ "method": "thread/compact/start", "id": 25, "params": { "threadId": "thr_b" } }
+{ "method": "thread/compact/start", "id": 25, "params": { "threadId": "thr_b", "instruction": "preserve the current implementation plan" } }
 { "id": 25, "result": {} }
 ```
 

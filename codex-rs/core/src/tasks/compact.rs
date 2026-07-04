@@ -27,10 +27,12 @@ impl SessionTask for CompactTask {
         self: Arc<Self>,
         session: Arc<SessionTaskContext>,
         ctx: Arc<TurnContext>,
-        _input: Vec<TurnInput>,
+        input: Vec<TurnInput>,
         _cancellation_token: CancellationToken,
     ) -> SessionTaskResult {
         let session = session.clone_session();
+        let instruction = compact_instruction_from_turn_input(&input);
+
         let result = if crate::compact::should_use_remote_compact_task(ctx.provider.info()) {
             if ctx
                 .config
@@ -42,14 +44,24 @@ impl SessionTask for CompactTask {
                     "remote_v2",
                     /*manual*/ true,
                 );
-                crate::compact_remote_v2::run_remote_compact_task(session.clone(), ctx).await
+                crate::compact_remote_v2::run_remote_compact_task(
+                    session.clone(),
+                    ctx,
+                    instruction.as_deref(),
+                )
+                .await
             } else {
                 emit_compact_metric(
                     &session.services.session_telemetry,
                     "remote",
                     /*manual*/ true,
                 );
-                crate::compact_remote::run_remote_compact_task(session.clone(), ctx).await
+                crate::compact_remote::run_remote_compact_task(
+                    session.clone(),
+                    ctx,
+                    instruction.as_deref(),
+                )
+                .await
             }
         } else {
             emit_compact_metric(
@@ -58,12 +70,10 @@ impl SessionTask for CompactTask {
                 /*manual*/ true,
             );
             let input = vec![UserInput::Text {
-                text: ctx
-                    .config
-                    .compact_prompt
-                    .as_deref()
-                    .unwrap_or(crate::compact::SUMMARIZATION_PROMPT)
-                    .to_string(),
+                text: crate::compact::compaction_prompt_for_turn_context(
+                    ctx.as_ref(),
+                    instruction.as_deref(),
+                ),
                 // Compaction prompt is synthesized; no UI element ranges to preserve.
                 text_elements: Vec::new(),
             }];
@@ -74,4 +84,23 @@ impl SessionTask for CompactTask {
         }
         Ok(None)
     }
+}
+
+fn compact_instruction_from_turn_input(input: &[TurnInput]) -> Option<String> {
+    let instruction = input
+        .iter()
+        .filter_map(|input| match input {
+            TurnInput::UserInput { content, .. } => Some(content.as_slice()),
+            TurnInput::ResponseItem(_) | TurnInput::InterAgentCommunication(_) => None,
+        })
+        .flat_map(|content| content.iter())
+        .filter_map(|content| match content {
+            UserInput::Text { text, .. } => Some(text.trim()),
+            _ => None,
+        })
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    crate::compact::normalize_compaction_instruction(Some(instruction))
 }

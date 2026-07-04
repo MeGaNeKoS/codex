@@ -382,6 +382,16 @@
       },
       "type": "object"
     },
+    "CompactContextToolToml": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "ConfigProfile": {
       "additionalProperties": false,
       "description": "Collection of common configuration options that a user can define as a unit in `config.toml`.",
@@ -2946,6 +2956,9 @@
     "ToolsToml": {
       "additionalProperties": false,
       "properties": {
+        "compact_context": {
+          "$ref": "#/definitions/CompactContextToolToml"
+        },
         "experimental_request_user_input": {
           "$ref": "#/definitions/ExperimentalRequestUserInput"
         },

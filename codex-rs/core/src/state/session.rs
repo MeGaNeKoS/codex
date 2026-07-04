@@ -11,6 +11,7 @@ use super::AdditionalContextStore;
 use super::auto_compact_window::AutoCompactWindow;
 use super::auto_compact_window::AutoCompactWindowIds;
 use super::auto_compact_window::AutoCompactWindowSnapshot;
+use crate::compact::ContextCompactionRequest;
 use crate::context_manager::ContextManager;
 use crate::session::PreviousTurnSettings;
 use crate::session::session::SessionConfiguration;
@@ -36,6 +37,8 @@ pub(crate) struct SessionState {
     previous_turn_settings: Option<PreviousTurnSettings>,
     /// Runtime accounting state for the active auto-compaction window.
     auto_compact_window: AutoCompactWindow,
+    /// One-shot model-requested context compaction to run at the next safe continuation point.
+    pending_context_compaction_request: Option<ContextCompactionRequest>,
     /// Startup prewarmed session prepared during session initialization.
     pub(crate) startup_prewarm: Option<SessionStartupPrewarmHandle>,
     pub(crate) current_time_reminder: CurrentTimeReminderState,
@@ -58,6 +61,7 @@ impl SessionState {
             additional_context: AdditionalContextStore::default(),
             previous_turn_settings: None,
             auto_compact_window: AutoCompactWindow::new(),
+            pending_context_compaction_request: None,
             startup_prewarm: None,
             current_time_reminder: CurrentTimeReminderState::default(),
             active_connector_selection: HashSet::new(),
@@ -183,9 +187,25 @@ impl SessionState {
             return None;
         }
 
+        Some(self.start_new_context_window())
+    }
+
+    pub(crate) fn request_context_compaction(&mut self, request: ContextCompactionRequest) -> bool {
+        if self.pending_context_compaction_request.is_some() {
+            return false;
+        }
+        self.pending_context_compaction_request = Some(request);
+        true
+    }
+
+    pub(crate) fn take_context_compaction_request(&mut self) -> Option<ContextCompactionRequest> {
+        self.pending_context_compaction_request.take()
+    }
+
+    pub(crate) fn start_new_context_window(&mut self) -> (u64, AutoCompactWindowIds) {
         let window = self.auto_compact_window.advance();
         self.auto_compact_window.clear_prefill();
-        Some(window)
+        window
     }
 
     pub(crate) fn token_info(&self) -> Option<TokenUsageInfo> {

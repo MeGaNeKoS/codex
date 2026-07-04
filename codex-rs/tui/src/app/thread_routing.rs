@@ -676,8 +676,10 @@ impl App {
                 );
                 Ok(true)
             }
-            AppCommand::Compact => {
-                app_server.thread_compact_start(thread_id).await?;
+            AppCommand::Compact { instruction } => {
+                app_server
+                    .thread_compact_start(thread_id, instruction.clone())
+                    .await?;
                 Ok(true)
             }
             AppCommand::SetThreadName { name } => {
