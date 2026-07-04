@@ -15,8 +15,7 @@ use codex_tools::ToolName;
 use codex_tools::ToolSpec;
 use serde::Deserialize;
 
-pub(crate) const COMPACT_CONTEXT_REQUESTED_MESSAGE: &str =
-    "Context compaction requested. It will run before the next continuation.";
+pub(crate) const COMPACT_CONTEXT_REQUESTED_MESSAGE: &str = "Context compaction request accepted.";
 
 pub(crate) const COMPACT_CONTEXT_ALREADY_REQUESTED_MESSAGE: &str =
     "Context compaction has already been requested for this turn.";
@@ -125,12 +124,13 @@ impl CoreToolRuntime for CompactContextHandler {}
 mod tests {
     use super::*;
     use crate::config::CompactContextToolConfig;
-    use crate::session::step_context::StepContext;
     use crate::session::tests::make_session_and_context;
     use crate::tools::context::ToolCallSource;
     use crate::tools::context::ToolInvocation;
     use crate::tools::context::ToolPayload;
     use crate::turn_diff_tracker::TurnDiffTracker;
+    use codex_protocol::models::FunctionCallOutputBody;
+    use codex_protocol::models::ResponseInputItem;
     use pretty_assertions::assert_eq;
     use serde_json::json;
     use std::sync::Arc;
@@ -143,7 +143,6 @@ mod tests {
     ) -> ToolInvocation {
         ToolInvocation {
             session,
-            step_context: StepContext::for_test(Arc::clone(&turn)),
             turn,
             cancellation_token: tokio_util::sync::CancellationToken::new(),
             tracker: Arc::new(Mutex::new(TurnDiffTracker::new())),
@@ -186,7 +185,7 @@ mod tests {
         let session = Arc::new(session);
         let turn = Arc::new(turn);
 
-        CompactContextHandler
+        let output = CompactContextHandler
             .handle(invocation_with_args(
                 Arc::clone(&session),
                 turn,
@@ -197,6 +196,19 @@ mod tests {
             ))
             .await
             .expect("compact_context should queue request");
+        let response_item = output.to_response_item(
+            "call-compact-context",
+            &ToolPayload::Function {
+                arguments: "{}".to_string(),
+            },
+        );
+        let ResponseInputItem::FunctionCallOutput { output, .. } = response_item else {
+            panic!("compact_context should return function call output");
+        };
+        assert_eq!(
+            output.body,
+            FunctionCallOutputBody::Text(COMPACT_CONTEXT_REQUESTED_MESSAGE.to_string())
+        );
 
         let request = session
             .take_context_compaction_request()
